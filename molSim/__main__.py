@@ -21,7 +21,7 @@ def handle_createdb(args: argparse.Namespace) -> None:
     match suffix:
         case ".smi" | ".smiles":
             df = utils.load_smi(str(data_file))
-            utils.faiss_index_from_smiles(df)
+            utils.faiss_index_from_smiles(df, db_path)
         case ".sdf":
             # TODO: process sdf and create faiss index
             pass
@@ -31,6 +31,7 @@ def handle_createdb(args: argparse.Namespace) -> None:
 
     conn = sqlite3.connect(db_path / "metadata.db")
     df.to_sql(name="metadata", con=conn)
+    conn.close()
 
 def handle_querydb(args: argparse.Namespace) -> None:
     """Handler for 'querydb' subcommand."""

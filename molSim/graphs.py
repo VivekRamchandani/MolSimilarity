@@ -1,4 +1,4 @@
-from rdkit import Chem
+from rdkit import Chem, rdBase
 from rdkit.Chem import AllChem
 
 import networkx as nx
@@ -22,6 +22,9 @@ def _createGraph(mol: Chem.rdchem.Mol) -> nx.Graph:
         graph (networkx.Graph): returns graph created using networkx
     """
 
+    # Suppress Logging
+    blocker = rdBase.BlockLogs()
+    
     graph = nx.Graph()
     graph.add_nodes_from([i for i in range(0, mol.GetNumAtoms())])
 
@@ -37,6 +40,7 @@ def _createGraph(mol: Chem.rdchem.Mol) -> nx.Graph:
         if neighbors:
             graph.add_edges_from(neighbors)
 
+    del blocker
     return graph
 
 def _createProximityGraph(mol: Chem.rdchem.Mol, distance: float) -> nx.Graph:
@@ -49,13 +53,17 @@ def _createProximityGraph(mol: Chem.rdchem.Mol, distance: float) -> nx.Graph:
     Returns:
         graph (networkx.Graph): returns graph created using networkx
     """
+
+    # Suppress Logging
+    blocker = rdBase.BlockLogs()
     
     graph = nx.Graph()
     graph.add_nodes_from([i for i in range(0, mol.GetNumAtoms())])
 
     conf_id = AllChem.EmbedMolecule(mol)
     if conf_id == -1:
-        raise Exception("Failed to generate conformer")
+        return None
+        # raise Exception("Failed to generate conformer")
 
     conf = mol.GetConformer(conf_id)
 
@@ -70,6 +78,7 @@ def _createProximityGraph(mol: Chem.rdchem.Mol, distance: float) -> nx.Graph:
         if neighbors:
             graph.add_edges_from(neighbors)
 
+    del blocker
     return graph
 
 class GraphCreator():
@@ -109,7 +118,10 @@ class GraphCreator():
             graph (nx.Graph): returns molecule structure as networkx.Graph
         """
 
+        # Suppress Logging
+        blocker = rdBase.BlockLogs()
         mol = Chem.MolFromSmiles(smiles)
+        
         # Validate smiles
         if not mol:
             return None
@@ -120,8 +132,14 @@ class GraphCreator():
 
         graph = self.creator(mol)
 
+        if not graph:
+            return None
+            # Not raising errors
+
         num_rings = mol.GetRingInfo().NumRings()
         graph.graph["rings"] = num_rings
+
+        del blocker
 
         return graph
 

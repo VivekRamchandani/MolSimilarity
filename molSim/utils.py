@@ -1,8 +1,30 @@
 import pandas as pd
+import numpy as np
+
 from rdkit import Chem
 from . import proximity_graph_creator, graph_creator, embed_graph
-import numpy as np
 import faiss
+
+from contextlib import contextmanager
+import os
+
+@contextmanager
+def __silencio__():
+    """Silence !!"""
+    # Open the null device
+    null_fd = os.open(os.devnull, os.O_RDWR)
+    # Save a copy of the original stdout file descriptor (usually 1)
+    save_fd = os.dup(1)
+    try:
+        # Overwrite file descriptor 1 with the null device
+        os.dup2(null_fd, 1)
+        yield
+    finally:
+        # Restore original stdout file descriptor
+        os.dup2(save_fd, 1)
+        # Clean up open descriptors
+        os.close(null_fd)
+        os.close(save_fd)
 
 def load_smi(file: str) -> pd.DataFrame:
     """Read .smi file format and laod smiles into dataframe
@@ -19,7 +41,7 @@ def load_smi(file: str) -> pd.DataFrame:
     df = df.reindex(["id", "smiles"], axis="columns")
     return df
 
-def load_smi(file: str) -> Chem.SDMolSupplier:
+def load_sdf(file: str) -> Chem.SDMolSupplier:
     """Returns rdkit's molecule reader from .sdf file
 
     Args:
@@ -45,15 +67,22 @@ def faiss_index_from_smiles(df: pd.DataFrame, path: str):
     for i in range(0, rows, 10000):
         end = min(i + 10000, rows)
         # graphs = np.empty(end - i, dtype=object)
-        for idx in range(i, end):
-            graph = creator.createFromSmiles(df.loc[idx, "smiles"])
+        
+        # Suppressing logging of fglt
+        with __silencio__():
+            for idx in range(i, end):
+                graph = creator.createFromSmiles(df.loc[idx, "smiles"])
 
-            # Failed creating 
-            if graph == None:
-                total_failed += 1
-                continue
+                # Failed creating 
+                if graph == None:
+                    total_failed += 1
+                    continue
 
-            df.at[i, "embeddings"] = embed_graph(graph)
+                df.at[idx, "embeddings"] = embed_graph(graph)
+
+        print(f"Processed {end}/{rows}")
+
+    print(f"Total Failed: {total_failed}")
 
     df.dropna(inplace=True, ignore_index=True)
 
@@ -69,8 +98,8 @@ def faiss_index_from_smiles(df: pd.DataFrame, path: str):
     index = faiss.IndexIVFPQ(quantizer, dim, nlist, m, nbits)
 
     index.train(x)
-    if not index.is_trained():
+    if not index.is_trained:
         raise Exception("What the helllll !!!!")
     index.add(x)
 
-    faiss.write_index(index, path / "index")
+    faiss.write_index(index, str(path / "index"))
