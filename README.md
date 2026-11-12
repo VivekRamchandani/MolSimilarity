@@ -1,61 +1,181 @@
-# Molecular Structure Similarity
+# molSim
 
-Finding Molecules with similar structurce using Graph feature and embeddings
+Molecular Structure Similarity Search
 
-![similar grpahs](images/similar.png)
+Find molecules with similar structures using graph-based features and embeddings.
+`molSim` converts SMILES strings into molecular graphs, embeds them into fixed-length
+vectors, and indexes them with FAISS — all usable from the command line.
 
-## Creating and Embedding Graph
+![Similar molecular graphs](images/similar.png)
 
-There are two kinds of graph creator:
-1. Normal Graph Creator
-2. Proximity Graph Creator
+## Features
+
+- **Graph creation** from SMILES — normal (bond) graphs or 3D proximity graphs
+- **Graph embeddings** via graphlet degree vectors and graphlet correlation matrices (105-dimensional)
+- **FAISS-powered similarity database** built from a `.smi`/`.smiles` file
+- **Command-line interface** to create and query molecule databases
+- **Normalized embeddings** for faster similarity computation
+
+## Installation
+
+```bash
+# Clone the repository
+git clone <repository-url>
+cd molecule-similarity
+
+# Create and activate a virtual environment
+python -m venv .venv
+source .venv/bin/activate        # Linux/macOS
+# .venv\Scripts\activate         # Windows
+
+# Install dependencies
+pip install rdkit networkx numpy pandas faiss-cpu pyfglt
+```
+
+> `molSim` is distributed as a package and is invoked as a module:
+> `python -m molSim <command> [options]`
+
+## Quick Start — CLI
+
+### 1. Prepare a molecule file
+
+`molSim` reads a whitespace-separated `.smi` (or `.smiles`) file with two columns —
+`SMILES` and an identifier — and no header row:
+
+```text
+C1(Br)C=CC(C=O)=CC=1Br  ID-29035065
+N(=O)(=O)C1C=C(Br)C=CC=1C=O  ID-60571378
+N1C2C=CC=CC=2CCC(Br)C1=O  ID-37750731
+N1C2C=CC(=CC=2C(CCO)=C1)Br ID-13738914
+```
+
+### 2. Create the similarity database
+
+Build a FAISS index from your molecule file:
+
+```bash
+python -m molSim createdb \
+  --dbPath ./myDB \
+  --file data/data.smi
+```
+
+This command:
+
+1. Reads the SMILES file
+2. Converts each molecule into a proximity graph
+3. Computes a normalized 105-dimensional embedding per molecule
+4. Trains and writes a FAISS `IndexIVFPQ` index to `./myDB/index`
+5. Stores the metadata (SMILES, ID) in `./myDB/metadata.db`
+
+### 3. Query the database
+
+Run a similarity search against an existing database:
+
+```bash
+python -m molSim querydb \
+  --dbPath ./myDB \
+  --file queries/query.smi
+```
+
+Get help for any subcommand:
+
+```bash
+python -m molSim --help
+python -m molSim createdb --help
+python -m molSim querydb --help
+```
+
+## CLI Reference
+
+### `molSim createdb`
+
+Create a new similarity database from a molecule file.
+
+```bash
+python -m molSim createdb --dbPath PATH --file FILE
+```
+
+| Argument     | Required | Description                                           |
+|--------------|----------|-------------------------------------------------------|
+| `--dbPath`   | Yes      | Path to the new database folder to create             |
+| `--file`     | Yes      | Path to a `.smi`/`.smiles` molecule file              |
+
+### `molSim querydb`
+
+Query an existing database for structurally similar molecules.
+
+```bash
+python -m molSim querydb --dbPath PATH --file FILE
+```
+
+| Argument     | Required | Description                                           |
+|--------------|----------|-------------------------------------------------------|
+| `--dbPath`   | Yes      | Path to an existing database folder                   |
+| `--file`     | Yes      | Path to a query molecule file (`.smi`/`.smiles`)      |
+
+> The `querydb` subcommand is currently a work in progress. See the [Roadmap](#roadmap).
+
+## Python API
+
+For finer control, `molSim` can also be used directly as a library:
 
 ```python
-from utils.conversion import graph_creator, proximity_graph_creator
+from molSim import graph_creator, proximity_graph_creator, embed_graph
 
+# 1. Create a proximity graph from a SMILES string
 creator = proximity_graph_creator(distance=2.1)
 graph = creator.createFromSmiles("N1C2C=CC=CC=2CCC(Br)C1=O")
+
+# 2. Embed the graph (normalized for faster similarity)
+embedding = embed_graph(graph, normalize=True)
+# array([ 0.1687,  0.2010,  0.1090, ...], dtype=float32)  # shape: (105,)
 ```
 
-![result](images/proximity_graph.png)
+### Available creators
 
-Now, embeddings this graph
+| Function                      | Description                                |
+|-------------------------------|--------------------------------------------|
+| `graph_creator()`             | Normal bond-based graph from a molecule    |
+| `proximity_graph_creator(d)`  | 3D proximity graph with distance cutoff `d`|
 
-```python
-from utils.embed import embed_graph
+### GraphCreator methods
 
-embeddings = embed_graph(graph, normalize=True)
+| Method                        | Description                                |
+|-------------------------------|--------------------------------------------|
+| `createFromSmiles(smiles)`    | Build a graph from a SMILES string         |
+| `createUsingMolecule(mol)`    | Build a graph from an RDKit `Mol` object   |
+| `createFromSDF(supplier)`     | Build a graph from an SDF molecule supplier|
+
+## Project Structure
+
 ```
-result,
-```
-array([ 0.16874041,  0.20101536,  0.10900161,  0.12516901,  0.19068376,
-        0.10575383,  0.18098352,  0.10912347,  0.0871754 ,  0.15084031,
-        0.07036375,  0.02277507,  0.08603914,  0.        ,  0.17564933,
-        0.05009212,  0.13675653,  0.19247136,  0.16054755,  0.15717095,
-        0.16457125,  0.03157448,  0.11776381,  0.10330706,  0.04739708,
-        0.029935  ,  0.        ,  0.05776081,  0.09507768,  0.20237374,
-        0.12602615,  0.19706371,  0.13134069,  0.03406361,  0.12987999,
-        0.07446273,  0.0075519 ,  0.0654498 ,  0.        ,  0.11736311,
-        0.04388348, -0.00247469,  0.03073941, -0.00774846,  0.1939066 ,
-        0.16551414,  0.0229781 ,  0.06103442,  0.11652026,  0.        ,
-        0.1017838 ,  0.05134056,  0.0662399 ,  0.049774  ,  0.13627462,
-        0.10927245,  0.11682954,  0.06749247,  0.06749247,  0.        ,
-        0.14984978,  0.19237009,  0.15075903,  0.01818595,  0.12049124,
-        0.07109506,  0.01752517,  0.03505034,  0.        ,  0.14235393,
-        0.12936464, -0.03389663,  0.06203509,  0.0121613 ,  0.05139088,
-       -0.01027818,  0.        ,  0.12140449, -0.00228541,  0.09560507,
-        0.0429333 ,  0.01881458,  0.04300475,  0.        , -0.04327009,
-        0.05393239,  0.09191242,  0.00277429,  0.00277429,  0.        ,
-        0.14244352,  0.03643376,  0.05598572,  0.11757001,  0.        ,
-        0.06625951,  0.03329701,  0.10897202,  0.        ,  0.02074679,
-        0.02074679,  0.        , -0.02003913,  0.        ,  0.        ])
+molecule-similarity/
+├── README.md
+├── molSim/                 # Library source
+│   ├── __main__.py         # CLI entry point (python -m molSim)
+│   ├── __init__.py         # Public API
+│   ├── graphs.py           # Graph creation & graphlet embeddings
+│   └── utils.py            # File loading & FAISS indexing
+├── images/
+│   ├── similar.png         # Example similar-molecule visualization
+│   └── proximity_graph.png # Example proximity graph
+└── tests/                  # Unit tests
 ```
 
-embeddings can be normalized for faster similarity computation.
+## Roadmap
 
----
+- [x] Graph creation from SMILES (normal & proximity)
+- [x] Graphlet-based molecular embeddings
+- [x] FAISS database CLI (`molSim createdb`)
+- [ ] Similarity search CLI (`molSim querydb`)
+- [ ] Weisfeiler–Leman algorithm for atom-level (node) features
+- [ ] SDF format support for graph creation
 
-TODOs:
+## Contributing
 
-1. Weisfeiler-Leman algorithm to encode node-level (atom-level) features in graph embedding
-2. Add methods to convert different molecule structure formats to graphs
+Contributions are welcome! Please open an issue or pull request for bug fixes,
+new features, or documentation improvements.
+
+## License
+
+MIT License
