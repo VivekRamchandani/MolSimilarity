@@ -49,12 +49,14 @@ def load_sdf(file: str) -> Chem.SDMolSupplier:
     """
     pass
 
-def faiss_index_from_smiles(df: pd.DataFrame, path: str):
-    """Creates faiss index from smiles and writes at given path
+def embed_smiles(df: pd.DataFrame) -> np.ndarray:
+    """Embed Smiles
     
     Args:
-        df (pd.DataFrame): dataframe containing smiles
-        path (str): folder path to store faiss index
+        df (pd.DataFrame): DataFame containing smiles inside column `smiles`.
+
+    Returns:
+        embeddings (np.ndarray): Embeddings for smiles
     """
 
     creator = proximity_graph_creator(distance=2.25)
@@ -88,6 +90,16 @@ def faiss_index_from_smiles(df: pd.DataFrame, path: str):
 
     x = np.stack(df["embeddings"].to_numpy())
 
+    return x
+
+def faiss_index_from_smiles(x: np.ndarray, path: str):
+    """Creates faiss index from smiles and writes at given path
+    
+    Args:
+        x (np.ndarray): Embeddings
+        path (str): folder path to store faiss index
+    """
+
     # Index config
     dim = x.shape[1]    # vector dimension 105
     m = 7               # 7 subvectors (each subvector dimension 15)
@@ -102,4 +114,30 @@ def faiss_index_from_smiles(df: pd.DataFrame, path: str):
         raise Exception("What the helllll !!!!")
     index.add(x)
 
+    # Configuring Index
+    index.nprobe = 10
+
     faiss.write_index(index, str(path / "index"))
+
+def query_faiss_index(index, embedding: np.ndarray, k: int) -> tuple:
+    """querys faiss index and returns index of top `k` match 
+    with their distance.
+
+    Args:
+        index: faiss index
+        embedding (np.ndarray): Embedding to query
+        k (int): Number of nearest neighbors to return
+    
+    Returns:
+        result (tuple): Returns ([index], [distance])  
+    """
+
+    d = embedding.shape[0]
+    if d != index.d:
+        raise Exception("Embedding size mismatch !!")
+
+    xq = np.array([embedding])
+    distance, idx = index.search(xq, k)
+
+    print(len(distance[0]), len(idx[0]))
+    return distance[0], idx[0]

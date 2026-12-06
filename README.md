@@ -167,7 +167,7 @@ molecule-similarity/
 - [x] Graph creation from SMILES (normal & proximity)
 - [x] Graphlet-based molecular embeddings
 - [x] FAISS database CLI (`molSim createdb`)
-- [ ] Similarity search CLI (`molSim querydb`)
+- [x] Similarity search CLI (`molSim querydb`)
 - [ ] Weisfeiler–Leman algorithm for atom-level (node) features
 - [ ] SDF format support for graph creation
 

@@ -1,7 +1,11 @@
+from . import utils
+
 import argparse
 from pathlib import Path
-from . import utils
+
 import sqlite3
+import faiss
+import json
 
 def handle_createdb(args: argparse.Namespace) -> None:
     """Handler for 'createdb' subcommand."""
@@ -21,7 +25,8 @@ def handle_createdb(args: argparse.Namespace) -> None:
     match suffix:
         case ".smi" | ".smiles":
             df = utils.load_smi(str(data_file))
-            utils.faiss_index_from_smiles(df, db_path)
+            embeddings = utils.embed_smiles(df)
+            utils.faiss_index_from_smiles(embeddings, db_path)
         case ".sdf":
             # TODO: process sdf and create faiss index
             pass
@@ -38,7 +43,40 @@ def handle_querydb(args: argparse.Namespace) -> None:
     db_path: Path = args.dbPath
     query_file: Path = args.file
 
-    # TODO: Implement database query logic here
+    # TODO: Check error for index and db exists !!
+    conn = sqlite3.connect(str(db_path / "metadata.db"))
+    cur = conn.cursor()
+
+    index = faiss.read_index(str(db_path / "index"))
+
+    # load query embeddings
+    query_df = utils.load_smi(str(query_file))
+    embeddings = utils.embed_smiles(query_df)
+
+    results = []
+
+    for i, embedding in enumerate(embeddings):
+        query_result = {
+            "query_id": str(query_df.iloc[i, 0]), 
+        }
+
+        distance, idx = utils.query_faiss_index(index, embedding, k=10)
+        row_ids = idx + 1
+        ids_str = f'{row_ids.tolist()}'.strip("[]")
+
+        # Get Ids from from metadata db
+
+        result = cur.execute(f'SELECT id FROM metadata WHERE ROWID IN ({ids_str})')
+        rows = result.fetchall()
+
+        query_result["records"] = [ 
+            {"id": rows[i][0], "distance": float(distance[i])} for i in range(len(rows)) 
+        ]
+        results.append(query_result)
+
+    with open('./query_result.json', 'w') as json_f:
+        json.dump(results, json_f, indent=4)
+    conn.close()
 
 
 def build_parser() -> argparse.ArgumentParser:
